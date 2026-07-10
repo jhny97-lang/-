@@ -780,6 +780,7 @@
                 
                 await fetch(reqUrl, {
                     method: method,
+                    mode: 'no-cors', // 브라우저 보안(CORS) 차단 완전 우회
                     headers: { 'Content-Type': 'text/plain' }, // CORS 방지를 위해 text/plain 사용
                     body: JSON.stringify(bodyData)
                 });
