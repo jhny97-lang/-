@@ -732,7 +732,13 @@
 
         // --- 공유 서버 동기화 로직 ---
         
+        let lastPushTime = 0; // 기기 데이터 충돌 및 되돌아가기(버퍼링) 방지용 타임스탬프
+
         async function fetchFromServer() {
+            // 내가 방금 글을 쓰거나 수정/삭제를 했다면, 구글 서버가 저장을 완료할 때까지(약 6초)
+            // 서버로부터의 자동 백그라운드 데이터 수신을 잠시 유예합니다. (화면 깜빡임 및 버퍼링 차단)
+            if (Date.now() - lastPushTime < 6000) return;
+
             try {
                 const res = await fetch(API_URL);
                 if (!res.ok) throw new Error("네트워크 응답 오류");
@@ -760,6 +766,7 @@
         }
 
         async function pushToServer() {
+            lastPushTime = Date.now(); // 데이터 전송 시점 기록
             try {
                 const bodyData = {
                     memos: state.memos,
