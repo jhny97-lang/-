@@ -318,13 +318,13 @@
             });
         }
 
-        function renderContent() {
+        function renderContent(isPolling = false) {
             const container = document.getElementById('main-content');
             const listEl = document.getElementById('scroll-list');
             
-            // 사용자가 글을 타이핑하는 중에 입력 필드가 날아가거나 포커스를 잃는 현상을 완벽 차단하기 위해,
-            // 목록 엘리먼트(#scroll-list)가 이미 렌더링되어 있다면 전체 화면을 다시 그리지 않고 리스트 내용만 업데이트합니다.
-            if (listEl && ['memo', 'grace', 'praise', 'actual'].includes(state.activeTab)) {
+            // 백그라운드 자동 동기화(isPolling === true)이고 목록 엘리먼트(#scroll-list)가 이미 존재할 때만
+            // 입력 폼을 그대로 유지하고 리스트만 부분 업데이트합니다. (탭 전환 시에는 전체 렌더링을 유도)
+            if (isPolling && listEl && ['memo', 'grace', 'praise', 'actual'].includes(state.activeTab)) {
                 let listHTML = '';
                 if (state.activeTab === 'memo') {
                     const list = state.memos[state.activeDate] || [];
@@ -752,7 +752,7 @@
                     try {
                         localStorage.setItem('dadrim_mission_state', JSON.stringify(state));
                     } catch (e) {}
-                    renderContent();
+                    renderContent(true);
                 }
             } catch (e) {
                 console.error("서버 데이터 가져오기 실패:", e);
