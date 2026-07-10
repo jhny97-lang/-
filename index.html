@@ -34,14 +34,8 @@
         
         <!-- 1. 상단 헤더 -->
         <header class="bg-white shrink-0 z-10 drop-shadow-sm relative">
-            <div class="px-4 py-3.5 flex justify-between items-center border-b border-gray-100">
-                <button onclick="openSyncModal()" class="text-gray-400 hover:text-sky-500 text-lg transition-colors p-1" title="동기화 설정">
-                    ⚙️
-                </button>
+            <div class="px-4 py-3.5 flex justify-center items-center border-b border-gray-100">
                 <h1 class="font-semibold text-sky-500 text-xl tracking-tight select-none">다드림 호주 단기선교 기록앱</h1>
-                <button onclick="fetchServerWithConfirm()" class="text-gray-400 hover:text-sky-500 text-lg transition-colors p-1" title="새로고침">
-                    🔄
-                </button>
             </div>
             
             <!-- 날짜 탭 및 조작 슬라이드 버튼 -->
@@ -101,45 +95,10 @@
         </div>
     </div>
 
-    <!-- 5. 동기화 설정 모달 (Sync Settings Modal) -->
-    <div id="sync-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 transition-all">
-        <div class="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
-            <div class="p-5">
-                <h3 class="font-bold text-gray-800 text-base mb-3 select-none">공유 서버 동기화 설정</h3>
-                
-                <div class="space-y-3">
-                    <div class="flex items-center justify-between">
-                        <span class="text-sm font-semibold text-gray-700">실시간 동기화 사용</span>
-                        <input type="checkbox" id="sync-enable-checkbox" class="w-4 h-4 text-sky-600 focus:ring-sky-500 border-gray-300 rounded">
-                    </div>
-                    
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-500 mb-1">서버 종류</label>
-                        <select id="sync-type-select" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-sm focus:outline-none focus:border-sky-500">
-                            <option value="sheets">구글 스프레드시트 (추천)</option>
-                            <option value="firebase">파이어베이스 리얼타임 DB</option>
-                        </select>
-                    </div>
-                    
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-500 mb-1">서버 API URL 주소</label>
-                        <input type="text" id="sync-url-input" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-xs focus:outline-none focus:border-sky-500" placeholder="https://...">
-                    </div>
-                    
-                    <p class="text-[11px] text-gray-400 font-medium leading-normal bg-slate-50 p-2.5 rounded-lg">
-                        ※ 모든 기기에서 동일한 URL 주소를 설정하면 오늘 입력한 메모/시간/칭찬 나눔이 전원 실시간 공유됩니다.
-                    </p>
-                </div>
-            </div>
-            <div class="flex border-t border-gray-200">
-                <button onclick="closeSyncModal()" class="w-1/2 py-3 text-sm font-semibold text-gray-500 border-r border-gray-200 active:bg-gray-50 transition-colors">취소</button>
-                <button onclick="saveSyncSettings()" class="w-1/2 py-3 text-sm font-bold text-sky-500 active:bg-gray-50 transition-colors">저장 & 불러오기</button>
-            </div>
-        </div>
-    </div>
-
     <!-- 스크립트: 데이터 상태 관리 및 UI 렌더링 -->
     <script>
+        const API_URL = 'https://script.google.com/macros/s/AKfycbwkI77hyj2kvSj-49MCj__aZlPPxy9E7VVt9RYtdLktMVpTDGfppEbThh5VdcENlD9y/exec';
+
         const dates = [
             { id: '0716', label: '7월 16일(목)' },
             { id: '0717', label: '7월 17일(금)' },
@@ -152,9 +111,6 @@
         const defaultState = {
             activeDate: '0716',
             activeTab: 'schedule',
-            syncEnabled: false,
-            dbType: 'sheets',
-            dbUrl: '',
             
             schedules: {
                 '0716': [
@@ -257,9 +213,7 @@
         function saveState() {
             try {
                 localStorage.setItem('dadrim_mission_state', JSON.stringify(state));
-                if (state.syncEnabled && state.dbUrl) {
-                    pushToServer();
-                }
+                pushToServer();
             } catch (e) {
                 console.error("데이터 저장 실패:", e);
             }
@@ -270,9 +224,10 @@
             renderContent();
             updateNavStyles();
             
-            if (state.syncEnabled && state.dbUrl) {
-                await fetchFromServer();
-            }
+            await fetchFromServer();
+            
+            // 4초마다 최신 데이터를 자동으로 백그라운드 폴링 (불러오기)
+            setInterval(fetchFromServer, 4000);
         }
 
         function changeDate(dateId) {
@@ -365,6 +320,81 @@
 
         function renderContent() {
             const container = document.getElementById('main-content');
+            const listEl = document.getElementById('scroll-list');
+            
+            // 사용자가 글을 타이핑하는 중에 입력 필드가 날아가거나 포커스를 잃는 현상을 완벽 차단하기 위해,
+            // 목록 엘리먼트(#scroll-list)가 이미 렌더링되어 있다면 전체 화면을 다시 그리지 않고 리스트 내용만 업데이트합니다.
+            if (listEl && ['memo', 'grace', 'praise', 'actual'].includes(state.activeTab)) {
+                let listHTML = '';
+                if (state.activeTab === 'memo') {
+                    const list = state.memos[state.activeDate] || [];
+                    listHTML = list.length === 0 ? getEmptyHTML('작성된 현장 메모가 없습니다.<br>아래에서 추가해주세요.') : list.map(item => `
+                        <div class="bg-white p-3 rounded-xl border border-gray-100 shadow-sm relative">
+                            <div class="flex justify-between items-center mb-1">
+                                <span class="font-bold text-sky-600 text-xs">${item.author}</span>
+                                <div class="flex gap-2">
+                                    <button onclick="openEditModal('memos', ${item.id})" class="text-xs text-gray-400 hover:text-sky-500">수정</button>
+                                    <button onclick="deleteMemo(${item.id})" class="text-xs text-gray-400 hover:text-red-500">삭제</button>
+                                </div>
+                            </div>
+                            <p class="text-gray-800 text-sm font-medium leading-relaxed mb-3 break-all whitespace-pre-wrap">${item.content}</p>
+                            <button onclick="transferToActual(${item.id})" class="w-full py-2 bg-sky-50 hover:bg-sky-100 text-sky-600 rounded-lg text-xs font-bold transition-colors border border-sky-100 flex justify-center items-center gap-1">
+                                이 메모를 실제 일정으로 확정하기 ➔
+                            </button>
+                        </div>
+                    `).join('');
+                } else if (state.activeTab === 'actual') {
+                    const list = state.actuals[state.activeDate] || [];
+                    listHTML = list.length === 0 ? getEmptyHTML('확정된 실제 일정이 없습니다.<br>현장메모 탭에서 확정 버튼을 눌러주세요.') : list.map(item => `
+                        <div class="bg-white p-3.5 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between gap-3">
+                            <p class="text-gray-800 text-sm font-bold leading-relaxed break-all whitespace-pre-wrap flex-1">${item.content}</p>
+                            <div class="shrink-0 flex flex-col gap-2 border-l border-gray-100 pl-3">
+                                <button onclick="openEditModal('actuals', ${item.id})" class="text-xs text-gray-400 font-semibold hover:text-sky-500">수정</button>
+                                <button onclick="deleteActual(${item.id})" class="text-xs text-gray-400 font-semibold hover:text-red-500">삭제</button>
+                            </div>
+                        </div>
+                    `).join('');
+                } else if (state.activeTab === 'grace') {
+                    const list = state.graces[state.activeDate] || [];
+                    listHTML = list.length === 0 ? getEmptyHTML('작성된 은혜 나눔이 없습니다.') : list.map(item => `
+                        <div class="bg-white p-3 rounded-xl border border-gray-100 shadow-sm">
+                            <div class="flex justify-between items-center mb-1.5">
+                                <span class="font-bold text-sky-600 text-xs">${item.author}</span>
+                                <div class="flex gap-2">
+                                    <button onclick="openEditModal('graces', ${item.id})" class="text-xs text-gray-400 hover:text-sky-500">수정</button>
+                                    <button onclick="deleteItem('graces', ${item.id})" class="text-xs text-gray-400 hover:text-red-500">삭제</button>
+                                </div>
+                            </div>
+                            <p class="text-gray-800 text-sm font-medium leading-relaxed break-all whitespace-pre-wrap">${item.content}</p>
+                        </div>
+                    `).join('');
+                } else if (state.activeTab === 'praise') {
+                    const list = state.praises[state.activeDate] || [];
+                    listHTML = list.length === 0 ? getEmptyHTML('칭찬 기록이 없습니다.') : list.map(item => `
+                        <div class="bg-white p-3 rounded-xl border border-gray-100 shadow-sm">
+                            <div class="flex justify-between items-center mb-1.5 pb-1.5 border-b border-gray-50">
+                                <span class="font-bold text-xs"><span class="text-sky-600">${item.author}</span> ➔ <span class="text-sky-600">${item.target}</span></span>
+                                <div class="flex gap-2">
+                                    <button onclick="openEditModal('praises', ${item.id})" class="text-xs text-gray-400 hover:text-sky-500">수정</button>
+                                    <button onclick="deleteItem('praises', ${item.id})" class="text-xs text-gray-400 hover:text-red-500">삭제</button>
+                                </div>
+                            </div>
+                            <p class="text-gray-800 text-sm font-medium leading-relaxed break-all whitespace-pre-wrap mt-1">${item.content}</p>
+                        </div>
+                    `).join('');
+                }
+                
+                // HTML 내용이 바뀐 경우에만 업데이트하여 화면 떨림 및 깜빡임 방지
+                if (listEl.innerHTML !== listHTML) {
+                    const isAtBottom = listEl.scrollHeight - listEl.scrollTop <= listEl.clientHeight + 40;
+                    listEl.innerHTML = listHTML;
+                    if (isAtBottom) {
+                        listEl.scrollTop = listEl.scrollHeight;
+                    }
+                }
+                return;
+            }
+
             let html = '';
             switch(state.activeTab) {
                 case 'schedule': html = getScheduleHTML(); break;
@@ -375,8 +405,8 @@
             }
             container.innerHTML = html;
             
-            const listEl = document.getElementById('scroll-list');
-            if(listEl) listEl.scrollTop = listEl.scrollHeight;
+            const newListEl = document.getElementById('scroll-list');
+            if(newListEl) newListEl.scrollTop = newListEl.scrollHeight;
         }
 
         function getEmptyHTML(message) {
@@ -702,41 +732,9 @@
 
         // --- 공유 서버 동기화 로직 ---
         
-        function openSyncModal() {
-            document.getElementById('sync-enable-checkbox').checked = state.syncEnabled;
-            document.getElementById('sync-type-select').value = state.dbType || 'sheets';
-            document.getElementById('sync-url-input').value = state.dbUrl || '';
-            document.getElementById('sync-modal').classList.remove('hidden');
-        }
-
-        function closeSyncModal() {
-            document.getElementById('sync-modal').classList.add('hidden');
-        }
-
-        async function saveSyncSettings() {
-            state.syncEnabled = document.getElementById('sync-enable-checkbox').checked;
-            state.dbType = document.getElementById('sync-type-select').value;
-            state.dbUrl = document.getElementById('sync-url-input').value.trim();
-            
-            saveState();
-            closeSyncModal();
-            
-            if (state.syncEnabled && state.dbUrl) {
-                await fetchFromServer();
-                alert("설정이 저장되었으며, 서버에서 최신 데이터를 가져왔습니다!");
-            } else {
-                alert("동기화 설정이 저장되었습니다.");
-            }
-        }
-
         async function fetchFromServer() {
-            if (!state.syncEnabled || !state.dbUrl) return;
             try {
-                let reqUrl = state.dbUrl;
-                if (state.dbType === 'firebase') {
-                    reqUrl = reqUrl.endsWith('/') ? reqUrl + 'state.json' : reqUrl + '/state.json';
-                }
-                const res = await fetch(reqUrl);
+                const res = await fetch(API_URL);
                 if (!res.ok) throw new Error("네트워크 응답 오류");
                 
                 const data = await res.json();
@@ -758,20 +756,11 @@
                 }
             } catch (e) {
                 console.error("서버 데이터 가져오기 실패:", e);
-                alert("서버 데이터를 가져오지 못했습니다. 에러 원인: " + e.message + "\n\n(주소가 정확한지, 구글 시트 권한이 '모든 사용자'인지 확인해 주세요.)");
             }
         }
 
         async function pushToServer() {
-            if (!state.syncEnabled || !state.dbUrl) return;
             try {
-                let reqUrl = state.dbUrl;
-                let method = 'POST'; // 구글 스프레드시트 배포 웹앱은 POST를 기기 변경용으로 사용함
-                if (state.dbType === 'firebase') {
-                    reqUrl = reqUrl.endsWith('/') ? reqUrl + 'state.json' : reqUrl + '/state.json';
-                    method = 'PUT'; // 파일 덮어쓰기
-                }
-                
                 const bodyData = {
                     memos: state.memos,
                     actuals: state.actuals,
@@ -779,8 +768,8 @@
                     praises: state.praises
                 };
                 
-                await fetch(reqUrl, {
-                    method: method,
+                await fetch(API_URL, {
+                    method: 'POST',
                     mode: 'no-cors', // 브라우저 보안(CORS) 차단 완전 우회
                     headers: { 'Content-Type': 'text/plain' }, // CORS 방지를 위해 text/plain 사용
                     body: JSON.stringify(bodyData)
@@ -788,23 +777,6 @@
             } catch (e) {
                 console.error("서버 데이터 업로드 실패:", e);
             }
-        }
-
-        async function fetchServerWithConfirm() {
-            if (!state.syncEnabled || !state.dbUrl) {
-                alert("⚙️ 왼쪽의 톱니바퀴 버튼을 누른 후, 먼저 공유 서버 설정(스프레드시트/파이어베이스)을 완료해 주세요!");
-                return;
-            }
-            
-            const btn = document.querySelector('button[onclick="fetchServerWithConfirm()"]');
-            if (btn) btn.classList.add('animate-spin');
-            
-            await fetchFromServer();
-            
-            setTimeout(() => {
-                if (btn) btn.classList.remove('animate-spin');
-                alert("🔄 공동 저장 서버와 동기화가 성공적으로 완료되었습니다!");
-            }, 600);
         }
 
         function setupKeyboardHandling() {
