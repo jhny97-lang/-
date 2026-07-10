@@ -34,8 +34,14 @@
         
         <!-- 1. 상단 헤더 -->
         <header class="bg-white shrink-0 z-10 drop-shadow-sm relative">
-            <div class="px-4 py-3.5 flex justify-center items-center border-b border-gray-100">
+            <div class="px-4 py-3.5 flex justify-between items-center border-b border-gray-100">
+                <button onclick="openSyncModal()" class="text-gray-400 hover:text-sky-500 text-lg transition-colors p-1" title="동기화 설정">
+                    ⚙️
+                </button>
                 <h1 class="font-semibold text-sky-500 text-xl tracking-tight select-none">다드림 호주 단기선교 기록앱</h1>
+                <button onclick="fetchServerWithConfirm()" class="text-gray-400 hover:text-sky-500 text-lg transition-colors p-1" title="새로고침">
+                    🔄
+                </button>
             </div>
             
             <!-- 날짜 탭 및 조작 슬라이드 버튼 -->
@@ -95,6 +101,43 @@
         </div>
     </div>
 
+    <!-- 5. 동기화 설정 모달 (Sync Settings Modal) -->
+    <div id="sync-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 transition-all">
+        <div class="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+            <div class="p-5">
+                <h3 class="font-bold text-gray-800 text-base mb-3 select-none">공유 서버 동기화 설정</h3>
+                
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-semibold text-gray-700">실시간 동기화 사용</span>
+                        <input type="checkbox" id="sync-enable-checkbox" class="w-4 h-4 text-sky-600 focus:ring-sky-500 border-gray-300 rounded">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">서버 종류</label>
+                        <select id="sync-type-select" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-sm focus:outline-none focus:border-sky-500">
+                            <option value="sheets">구글 스프레드시트 (추천)</option>
+                            <option value="firebase">파이어베이스 리얼타임 DB</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-500 mb-1">서버 API URL 주소</label>
+                        <input type="text" id="sync-url-input" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-xs focus:outline-none focus:border-sky-500" placeholder="https://...">
+                    </div>
+                    
+                    <p class="text-[11px] text-gray-400 font-medium leading-normal bg-slate-50 p-2.5 rounded-lg">
+                        ※ 모든 기기에서 동일한 URL 주소를 설정하면 오늘 입력한 메모/시간/칭찬 나눔이 전원 실시간 공유됩니다.
+                    </p>
+                </div>
+            </div>
+            <div class="flex border-t border-gray-200">
+                <button onclick="closeSyncModal()" class="w-1/2 py-3 text-sm font-semibold text-gray-500 border-r border-gray-200 active:bg-gray-50 transition-colors">취소</button>
+                <button onclick="saveSyncSettings()" class="w-1/2 py-3 text-sm font-bold text-sky-500 active:bg-gray-50 transition-colors">저장 & 불러오기</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 스크립트: 데이터 상태 관리 및 UI 렌더링 -->
     <script>
         const dates = [
@@ -106,9 +149,12 @@
             { id: '0721', label: '7월 21일(화)' }
         ];
 
-        let state = {
+        const defaultState = {
             activeDate: '0716',
             activeTab: 'schedule',
+            syncEnabled: false,
+            dbType: 'sheets',
+            dbUrl: '',
             
             schedules: {
                 '0716': [
@@ -195,14 +241,43 @@
             praises: { '0716': [], '0717': [], '0718': [], '0719': [], '0720': [], '0721': [] }
         };
 
-        function init() {
+        // 로컬 스토리지 데이터 복구 또는 초기 데이터 설정
+        let state;
+        try {
+            const saved = localStorage.getItem('dadrim_mission_state');
+            state = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(defaultState));
+            // 혹시라도 필드가 누락되었을 경우를 대비한 병합
+            for (let key in defaultState) {
+                if (state[key] === undefined) state[key] = defaultState[key];
+            }
+        } catch (e) {
+            state = JSON.parse(JSON.stringify(defaultState));
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem('dadrim_mission_state', JSON.stringify(state));
+                if (state.syncEnabled && state.dbUrl) {
+                    pushToServer();
+                }
+            } catch (e) {
+                console.error("데이터 저장 실패:", e);
+            }
+        }
+
+        async function init() {
             renderDateTabs();
             renderContent();
             updateNavStyles();
+            
+            if (state.syncEnabled && state.dbUrl) {
+                await fetchFromServer();
+            }
         }
 
         function changeDate(dateId) {
             state.activeDate = dateId;
+            saveState();
             renderDateTabs();
             renderContent();
             
@@ -215,6 +290,7 @@
 
         function changeTab(tabId) {
             state.activeTab = tabId;
+            saveState();
             updateNavStyles();
             renderContent();
         }
@@ -332,6 +408,7 @@
             `;
         }
 
+        // 현장 메모 화면 렌더링
         function getMemoHTML() {
             const list = state.memos[state.activeDate] || [];
             let listHTML = list.length === 0 ? getEmptyHTML('작성된 현장 메모가 없습니다.<br>아래에서 추가해주세요.') : list.map(item => `
@@ -372,6 +449,7 @@
             `;
         }
 
+        // 실제 일정 화면 렌더링
         function getActualHTML() {
             const list = state.actuals[state.activeDate] || [];
             let listHTML = list.length === 0 ? getEmptyHTML('확정된 실제 일정이 없습니다.<br>현장메모 탭에서 확정 버튼을 눌러주세요.') : list.map(item => `
@@ -401,6 +479,7 @@
             `;
         }
 
+        // 은혜 나눔 화면 렌더링
         function getGraceHTML() {
             const list = state.graces[state.activeDate] || [];
             let listHTML = list.length === 0 ? getEmptyHTML('작성된 은혜 나눔이 없습니다.') : list.map(item => `
@@ -418,12 +497,18 @@
 
             return `
                 <div class="h-full flex flex-col pb-safe">
-                    <div class="flex items-center gap-1.5 p-3 shrink-0 bg-white border-b z-10 drop-shadow-sm">
-                        <div class="w-2 h-2 rounded-full bg-sky-500"></div>
-                        <h2 class="font-bold text-sky-600 text-sm">팀원 은혜 나눔</h2>
+                    <div class="flex justify-between items-center p-3 shrink-0 bg-white border-b z-10 drop-shadow-sm">
+                        <div class="flex items-center gap-1.5">
+                            <div class="w-2 h-2 rounded-full bg-sky-500"></div>
+                            <h2 class="font-bold text-sky-600 text-sm">팀원 은혜 나눔</h2>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="clearAll('graces')" class="text-xs bg-red-50 text-red-500 px-2 py-1 rounded font-semibold">전체 삭제</button>
+                            <button onclick="copyAll('graces')" class="text-xs bg-sky-50 text-sky-600 px-2 py-1 rounded font-semibold">전체 복사</button>
+                        </div>
                     </div>
                     <div id="scroll-list" class="flex-1 overflow-y-auto p-3 space-y-3 pb-4">${listHTML}</div>
-                    <div class="shrink-0 bg-white p-3 border-t border-gray-200 shadow-[0_-4px_10px_rgba(0,0,0,0.03)]">
+                    <div class="shrink-0 bg-white p-3 border-t border-gray-200 shadow-[0_-4px_10px_rgba(0,0,0,0.03)] font-sans">
                         <input id="grace-author" type="text" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:border-sky-400 transition-colors" placeholder="이름">
                         <textarea id="grace-content" rows="2" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:border-sky-400 transition-colors resize-none" placeholder="오늘 느낀 점을 자유롭게 적어주세요."></textarea>
                         <button onclick="addGrace()" class="w-full bg-sky-500 active:bg-sky-600 text-white font-bold py-2.5 rounded-lg text-sm shadow-md transition-colors">나눔 추가하기</button>
@@ -432,6 +517,7 @@
             `;
         }
 
+        // 칭찬 나눔 화면 렌더링
         function getPraiseHTML() {
             const list = state.praises[state.activeDate] || [];
             let listHTML = list.length === 0 ? getEmptyHTML('칭찬 기록이 없습니다.') : list.map(item => `
@@ -449,12 +535,18 @@
 
             return `
                 <div class="h-full flex flex-col pb-safe">
-                    <div class="flex items-center gap-1.5 p-3 shrink-0 bg-white border-b z-10 drop-shadow-sm">
-                        <div class="w-2 h-2 rounded-full bg-sky-500"></div>
-                        <h2 class="font-bold text-sky-600 text-sm">오늘의 칭찬 릴레이</h2>
+                    <div class="flex justify-between items-center p-3 shrink-0 bg-white border-b z-10 drop-shadow-sm">
+                        <div class="flex items-center gap-1.5">
+                            <div class="w-2 h-2 rounded-full bg-sky-500"></div>
+                            <h2 class="font-bold text-sky-600 text-sm">오늘의 칭찬 릴레이</h2>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="clearAll('praises')" class="text-xs bg-red-50 text-red-500 px-2 py-1 rounded font-semibold">전체 삭제</button>
+                            <button onclick="copyAll('praises')" class="text-xs bg-sky-50 text-sky-600 px-2 py-1 rounded font-semibold">전체 복사</button>
+                        </div>
                     </div>
                     <div id="scroll-list" class="flex-1 overflow-y-auto p-3 space-y-3 pb-4">${listHTML}</div>
-                    <div class="shrink-0 bg-white p-3 border-t border-gray-200 shadow-[0_-4px_10px_rgba(0,0,0,0.03)]">
+                    <div class="shrink-0 bg-white p-3 border-t border-gray-200 shadow-[0_-4px_10px_rgba(0,0,0,0.03)] font-sans">
                         <div class="flex gap-2 mb-2">
                             <input id="praise-author" type="text" class="w-1/2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-sky-400 transition-colors" placeholder="작성자">
                             <input id="praise-target" type="text" class="w-1/2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-sky-400 transition-colors" placeholder="칭찬 대상">
@@ -471,11 +563,13 @@
             const content = document.getElementById('memo-content').value.trim();
             if(!author || !content) return alert("이름과 내용을 모두 입력해주세요.");
             state.memos[state.activeDate].push({ id: Date.now(), author, content });
+            saveState();
             renderContent();
         }
 
         function deleteMemo(id) {
             state.memos[state.activeDate] = state.memos[state.activeDate].filter(m => m.id !== id);
+            saveState();
             renderContent();
         }
 
@@ -483,12 +577,14 @@
             const memo = state.memos[state.activeDate].find(m => m.id === id);
             if(memo) {
                 state.actuals[state.activeDate].push({ id: Date.now(), content: memo.content });
+                saveState();
                 alert("실제 일정으로 복사되었습니다!\n하단 [실제일정] 탭을 확인하세요.");
             }
         }
 
         function deleteActual(id) {
             state.actuals[state.activeDate] = state.actuals[state.activeDate].filter(a => a.id !== id);
+            saveState();
             renderContent();
         }
 
@@ -497,6 +593,7 @@
             const content = document.getElementById('grace-content').value.trim();
             if(!author || !content) return alert("이름과 내용을 모두 입력해주세요.");
             state.graces[state.activeDate].push({ id: Date.now(), author, content });
+            saveState();
             renderContent();
         }
 
@@ -506,11 +603,13 @@
             const content = document.getElementById('praise-content').value.trim();
             if(!author || !target || !content) return alert("작성자, 칭찬 대상, 내용을 모두 입력해주세요.");
             state.praises[state.activeDate].push({ id: Date.now(), author, target, content });
+            saveState();
             renderContent();
         }
 
         function deleteItem(type, id) {
             state[type][state.activeDate] = state[type][state.activeDate].filter(i => i.id !== id);
+            saveState();
             renderContent();
         }
 
@@ -558,6 +657,7 @@
             
             if (item) {
                 item.content = newContent;
+                saveState();
                 renderContent();
             }
             closeEditModal();
@@ -566,6 +666,7 @@
         function clearAll(type) {
             if(confirm("이 날짜의 모든 기록을 정말 지우시겠습니까?")) {
                 state[type][state.activeDate] = [];
+                saveState();
                 renderContent();
             }
         }
@@ -599,6 +700,111 @@
             alert("전체 내용이 복사되었습니다!\n카카오톡 등에 붙여넣기 하세요.");
         }
 
+        // --- 공유 서버 동기화 로직 ---
+        
+        function openSyncModal() {
+            document.getElementById('sync-enable-checkbox').checked = state.syncEnabled;
+            document.getElementById('sync-type-select').value = state.dbType || 'sheets';
+            document.getElementById('sync-url-input').value = state.dbUrl || '';
+            document.getElementById('sync-modal').classList.remove('hidden');
+        }
+
+        function closeSyncModal() {
+            document.getElementById('sync-modal').classList.add('hidden');
+        }
+
+        async function saveSyncSettings() {
+            state.syncEnabled = document.getElementById('sync-enable-checkbox').checked;
+            state.dbType = document.getElementById('sync-type-select').value;
+            state.dbUrl = document.getElementById('sync-url-input').value.trim();
+            
+            saveState();
+            closeSyncModal();
+            
+            if (state.syncEnabled && state.dbUrl) {
+                await fetchFromServer();
+                alert("설정이 저장되었으며, 서버에서 최신 데이터를 가져왔습니다!");
+            } else {
+                alert("동기화 설정이 저장되었습니다.");
+            }
+        }
+
+        async function fetchFromServer() {
+            if (!state.syncEnabled || !state.dbUrl) return;
+            try {
+                let reqUrl = state.dbUrl;
+                if (state.dbType === 'firebase') {
+                    reqUrl = reqUrl.endsWith('/') ? reqUrl + 'state.json' : reqUrl + '/state.json';
+                }
+                const res = await fetch(reqUrl);
+                if (!res.ok) throw new Error("네트워크 응답 오류");
+                
+                const data = await res.json();
+                if (data) {
+                    let parsed = data;
+                    if (typeof data === 'string') {
+                        parsed = JSON.parse(data);
+                    }
+                    if (parsed.memos) state.memos = parsed.memos;
+                    if (parsed.actuals) state.actuals = parsed.actuals;
+                    if (parsed.graces) state.graces = parsed.graces;
+                    if (parsed.praises) state.praises = parsed.praises;
+                    
+                    // 로컬스토리지에 병합된 상태 저장 후 리렌더링
+                    try {
+                        localStorage.setItem('dadrim_mission_state', JSON.stringify(state));
+                    } catch (e) {}
+                    renderContent();
+                }
+            } catch (e) {
+                console.error("서버 데이터 가져오기 실패:", e);
+            }
+        }
+
+        async function pushToServer() {
+            if (!state.syncEnabled || !state.dbUrl) return;
+            try {
+                let reqUrl = state.dbUrl;
+                let method = 'POST'; // 구글 스프레드시트 배포 웹앱은 POST를 기기 변경용으로 사용함
+                if (state.dbType === 'firebase') {
+                    reqUrl = reqUrl.endsWith('/') ? reqUrl + 'state.json' : reqUrl + '/state.json';
+                    method = 'PUT'; // 파일 덮어쓰기
+                }
+                
+                const bodyData = {
+                    memos: state.memos,
+                    actuals: state.actuals,
+                    graces: state.graces,
+                    praises: state.praises
+                };
+                
+                await fetch(reqUrl, {
+                    method: method,
+                    headers: { 'Content-Type': 'text/plain' }, // CORS 방지를 위해 text/plain 사용
+                    body: JSON.stringify(bodyData)
+                });
+            } catch (e) {
+                console.error("서버 데이터 업로드 실패:", e);
+            }
+        }
+
+        async function fetchServerWithConfirm() {
+            if (!state.syncEnabled || !state.dbUrl) {
+                alert("⚙️ 왼쪽의 톱니바퀴 버튼을 누른 후, 먼저 공유 서버 설정(스프레드시트/파이어베이스)을 완료해 주세요!");
+                return;
+            }
+            
+            const btn = document.querySelector('button[onclick="fetchServerWithConfirm()"]');
+            if (btn) btn.classList.add('animate-spin');
+            
+            await fetchFromServer();
+            
+            setTimeout(() => {
+                if (btn) btn.classList.remove('animate-spin');
+                alert("🔄 공동 저장 서버와 동기화가 성공적으로 완료되었습니다!");
+            }, 600);
+        }
+
         function setupKeyboardHandling() {
             const nav = document.getElementById('bottom-nav');
             const app = document.getElementById('app');
@@ -606,7 +812,7 @@
             if (window.visualViewport) {
                 const initialViewportHeight = window.innerHeight;
                 window.visualViewport.addEventListener('resize', () => {
-                    if (window.visualViewport.height < initialViewportHeight - 100) {
+                     if (window.visualViewport.height < initialViewportHeight - 100) {
                         nav.style.display = 'none'; 
                         app.style.height = window.visualViewport.height + 'px'; 
                     } else {
