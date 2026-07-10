@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>다드림 호주 단기선교 기록앱</title>
+    <!-- Google Fonts 구글 폰트 추가 (Jua & Gowun Dodum) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS (가장 안정적인 방식) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 기본 레이아웃 안정성 극대화 + 폰트 설정 */
+        html, body { height: 100%; width: 100%; margin: 0; padding: 0; overflow: hidden; background-color: #f3f4f6; display: block !important; font-family: 'Gowun Dodum', sans-serif !important; }
+        
+        .font-jua { font-family: 'Jua', sans-serif; }
+        
+        /* 가로 스크롤바 숨기기 */
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* 아이폰 하단 홈바(Safe Area) 침범 방지 */
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom, 20px); }
+        
+        /* 모바일 터치 하이라이트 제거 */
+        * { -webkit-tap-highlight-color: transparent; }
+    </style>
+</head>
+<body class="text-gray-800 font-sans selection:bg-sky-200">
+
+    <!-- App Container -->
+    <div id="app" class="max-w-md mx-auto bg-white h-full w-full flex flex-col relative shadow-2xl overflow-hidden">
+        
+        <!-- 1. 상단 헤더 -->
+        <header class="bg-white shrink-0 z-10 drop-shadow-sm relative">
+            <div class="px-4 py-3.5 flex justify-center items-center border-b border-gray-100">
+                <h1 class="font-semibold text-sky-500 text-xl tracking-tight select-none">다드림 호주 단기선교 기록앱</h1>
+            </div>
+            
+            <!-- 날짜 탭 및 조작 슬라이드 버튼 -->
+            <div class="bg-slate-50 border-b border-gray-200">
+                <div id="date-tabs" class="flex overflow-x-auto px-2 pt-2.5 pb-1.5 gap-2 hide-scrollbar">
+                    <!-- JS에서 즉시 렌더링 -->
+                </div>
+                <!-- 슬라이드 조작 버튼 -->
+                <div class="flex justify-between items-center px-4 pb-2">
+                    <button onclick="prevDate()" id="btn-prev" class="flex items-center gap-0.5 text-xs font-bold text-sky-500 hover:text-sky-600 active:scale-95 transition-all select-none">
+                        ◀ 이전 날짜
+                    </button>
+                    <div class="text-[10px] text-gray-400 font-medium select-none">좌우 스크롤로도 이동 가능합니다</div>
+                    <button onclick="nextDate()" id="btn-next" class="flex items-center gap-0.5 text-xs font-bold text-sky-500 hover:text-sky-600 active:scale-95 transition-all select-none">
+                        다음 날짜 ▶
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- 2. 메인 컨텐츠 영역 -->
+        <main id="main-content" class="flex-1 overflow-hidden relative bg-gray-50">
+            <!-- JS에서 즉시 렌더링 -->
+        </main>
+
+        <!-- 3. 하단 네비게이션 탭 -->
+        <nav id="bottom-nav" class="bg-white border-t border-gray-200 flex justify-around items-center h-[70px] shrink-0 text-xs font-medium pb-safe">
+            <button onclick="changeTab('schedule')" id="nav-schedule" class="flex flex-col items-center justify-center w-full h-full text-gray-400 hover:text-sky-500 transition-colors">
+                <span class="text-xl mb-1">📅</span><span>여정표</span>
+            </button>
+            <button onclick="changeTab('memo')" id="nav-memo" class="flex flex-col items-center justify-center w-full h-full text-gray-400 hover:text-sky-500 transition-colors">
+                <span class="text-xl mb-1">📝</span><span>현장메모</span>
+            </button>
+            <button onclick="changeTab('actual')" id="nav-actual" class="flex flex-col items-center justify-center w-full h-full text-gray-400 hover:text-sky-500 transition-colors relative">
+                <span class="text-xl mb-1">✅</span><span>실제일정</span>
+            </button>
+            <button onclick="changeTab('grace')" id="nav-grace" class="flex flex-col items-center justify-center w-full h-full text-gray-400 hover:text-sky-500 transition-colors">
+                <span class="text-xl mb-1">💬</span><span>은혜나눔</span>
+            </button>
+            <button onclick="changeTab('praise')" id="nav-praise" class="flex flex-col items-center justify-center w-full h-full text-gray-400 hover:text-sky-500 transition-colors">
+                <span class="text-xl mb-1">⭐</span><span>칭찬나눔</span>
+            </button>
+        </nav>
+    </div>
+
+    <!-- 4. 수정 모달 (Custom Edit Modal) -->
+    <div id="edit-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 transition-all">
+        <div class="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+            <div class="p-5">
+                <h3 class="font-bold text-gray-800 text-base mb-3 select-none">내용 수정</h3>
+                <textarea id="modal-edit-textarea" rows="4" class="w-full bg-gray-50 border border-gray-250 rounded-xl p-3 text-sm focus:outline-none focus:border-sky-500 transition-colors resize-none"></textarea>
+            </div>
+            <div class="flex border-t border-gray-200">
+                <button onclick="closeEditModal()" class="w-1/2 py-3 text-sm font-semibold text-gray-500 border-r border-gray-200 active:bg-gray-50 transition-colors">취소</button>
+                <button onclick="saveEditModal()" class="w-1/2 py-3 text-sm font-bold text-sky-500 active:bg-gray-50 transition-colors">저장</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 스크립트: 데이터 상태 관리 및 UI 렌더링 -->
+    <script>
+        const dates = [
+            { id: '0716', label: '7월 16일(목)' },
+            { id: '0717', label: '7월 17일(금)' },
+            { id: '0718', label: '7월 18일(토)' },
+            { id: '0719', label: '7월 19일(주일)' },
+            { id: '0720', label: '7월 20일(월)' },
+            { id: '0721', label: '7월 21일(화)' }
+        ];
+
+        let state = {
+            activeDate: '0716',
+            activeTab: 'schedule',
+            
+            schedules: {
+                '0716': [
+                    { time: '17:30', content: '교회 출발팀 안산 다드림교회 집합!' },
+                    { time: '18:00 - 19:00', content: '공항으로 이동 및 전원 멤버 19시까지 집합' },
+                    { time: '19:00 - 21:00', content: '탑승수속 및 출발 준비 (21:50 출발)' },
+                    { time: '21:00 - 22:00', content: '늦은 저녁식사' },
+                    { time: '22:00 - 00:00', content: '호주로 출발 ✈️' }
+                ],
+                '0717': [
+                    { time: '07:00 - 09:00', content: '비행중.. ✈️' },
+                    { time: '09:00 - 11:00', content: '입국 수속 / 짐 찾기 (09:05 도착)' },
+                    { time: '11:00 - 12:00', content: '공항에서 이른 점심식사' },
+                    { time: '12:00 - 14:00', content: '숙소로 이동 (약 1시간 30분)' },
+                    { time: '14:00 - 15:00', content: '체크인 및 휴식' },
+                    { time: '15:00 - 16:00', content: '시드니 시내 이동 (약 1시간 소요)' },
+                    { time: '16:00 - 18:00', content: '시드니 시티 투어' },
+                    { time: '18:00 - 19:00', content: '저녁 식사' },
+                    { time: '19:00 - 20:00', content: '숙소로 복귀 (약 1시간 소요)' },
+                    { time: '20:00 - 21:00', content: '개인 정비 및 휴식' },
+                    { time: '21:00 - 22:00', content: '저녁 예배 및 나눔' },
+                    { time: '22:00 - 00:00', content: '세면 및 취침' }
+                ],
+                '0718': [
+                    { time: '07:00 - 08:00', content: '기상 및 세면' },
+                    { time: '08:00 - 09:00', content: '아침 식사' },
+                    { time: '09:00 - 10:00', content: '아침 예배' },
+                    { time: '10:00 - 11:00', content: '세인트메리 대성당 투어 이동 (약 1시간 소요)' },
+                    { time: '11:00 - 12:00', content: '세인트 메리 대성당 투어' },
+                    { time: '12:00 - 13:00', content: '점심 식사' },
+                    { time: '13:00 - 14:00', content: '커피 타임' },
+                    { time: '14:00 - 15:00', content: '조별 자유 시간' },
+                    { time: '15:00 - 16:00', content: '랜드 워십 (시드니 시내 중보기도)' },
+                    { time: '16:00 - 17:00', content: '미션 시장보기' },
+                    { time: '17:00 - 18:00', content: '숙소로 이동 (1시간 소요)' },
+                    { time: '18:00 - 19:00', content: '개인 정비 & 저녁식사 준비' },
+                    { time: '19:00 - 20:00', content: '저녁 식사' },
+                    { time: '21:00 - 22:00', content: '저녁 예배 및 나눔' },
+                    { time: '22:00 - 00:00', content: '세면 및 취침' }
+                ],
+                '0719': [
+                    { time: '07:00 - 08:00', content: '기상 및 세면' },
+                    { time: '08:00 - 09:00', content: '아침 식사' },
+                    { time: '09:00 - 10:00', content: '시드니시티 좋은교회로 이동 (약 1시간 소요)' },
+                    { time: '10:00 - 11:00', content: '오페라 하우스 투어' },
+                    { time: '11:00 - 12:00', content: '주일 예배 (오전 11시 시작)' },
+                    { time: '12:00 - 13:00', content: '점심 식사 (교회에서 제공)' },
+                    { time: '13:00 - 15:00', content: '시드니시티 좋은교회 청년부와 교제' },
+                    { time: '15:00 - 17:00', content: '조별 자유시간' },
+                    { time: '17:00 - 18:00', content: '이른 저녁 식사 및 힐송교회 이동' },
+                    { time: '18:00 - 20:00', content: '힐송 예배 (오후 6시 시작)' },
+                    { time: '20:00 - 21:00', content: '숙소로 복귀 (약 1시간 소요)' },
+                    { time: '21:00 - 22:00', content: '저녁 나눔' },
+                    { time: '22:00 - 00:00', content: '세면 및 취침' }
+                ],
+                '0720': [
+                    { time: '07:00 - 08:00', content: '기상 및 세면' },
+                    { time: '08:00 - 09:00', content: '아침 식사' },
+                    { time: '09:00 - 10:00', content: '아침 예배' },
+                    { time: '10:00 - 17:00', content: '조별 미션 여행' },
+                    { time: '17:00 - 18:00', content: '숙소로 집합' },
+                    { time: '18:00 - 19:00', content: '개인 정비 & 저녁식사 준비' },
+                    { time: '19:00 - 20:00', content: '저녁 식사' },
+                    { time: '20:00 - 21:00', content: '별빛 산책, 저녁 나눔' },
+                    { time: '21:00 - 22:00', content: '선교 마지막 예배' },
+                    { time: '22:00 - 00:00', content: '세면 및 취침' }
+                ],
+                '0721': [
+                    { time: '07:00 - 08:00', content: '5시 30분 기상, 체크아웃 / 공항이동' },
+                    { time: '08:00 - 09:00', content: '공항 도착, 탑승 수속' },
+                    { time: '09:00 - 10:00', content: '아침 식사' },
+                    { time: '10:00 - 11:00', content: '탑승 준비 (10:45 출발)' },
+                    { time: '11:00 - 20:00', content: '다시 한국으로 ✈️' },
+                    { time: '20:00 - 21:00', content: '인천 도착 (20:15 도착)' },
+                    { time: '21:00 - 22:00', content: '짐찾기' },
+                    { time: '22:00 - 23:00', content: '안산 다드림교회로 이동' },
+                    { time: '23:00 - 00:00', content: '집으로' }
+                ]
+            },
+            
+            memos: { '0716': [], '0717': [], '0718': [], '0719': [], '0720': [], '0721': [] },
+            actuals: { '0716': [], '0717': [], '0718': [], '0719': [], '0720': [], '0721': [] },
+            graces: { '0716': [], '0717': [], '0718': [], '0719': [], '0720': [], '0721': [] },
+            praises: { '0716': [], '0717': [], '0718': [], '0719': [], '0720': [], '0721': [] }
+        };
+
+        function init() {
+            renderDateTabs();
+            renderContent();
+            updateNavStyles();
+        }
+
+        function changeDate(dateId) {
+            state.activeDate = dateId;
+            renderDateTabs();
+            renderContent();
+            
+            // 날짜 탭 선택 시 활성화된 버튼이 보이도록 가로 스크롤 자동 이동
+            const prevActiveBtn = document.querySelector(`#date-tabs button.bg-sky-500`);
+            if (prevActiveBtn) {
+                prevActiveBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            }
+        }
+
+        function changeTab(tabId) {
+            state.activeTab = tabId;
+            updateNavStyles();
+            renderContent();
+        }
+
+        function prevDate() {
+            const currentIndex = dates.findIndex(d => d.id === state.activeDate);
+            if (currentIndex > 0) {
+                changeDate(dates[currentIndex - 1].id);
+            }
+        }
+
+        function nextDate() {
+            const currentIndex = dates.findIndex(d => d.id === state.activeDate);
+            if (currentIndex < dates.length - 1) {
+                changeDate(dates[currentIndex + 1].id);
+            }
+        }
+
+        function updateSliderButtons() {
+            const currentIndex = dates.findIndex(d => d.id === state.activeDate);
+            const prevBtn = document.getElementById('btn-prev');
+            const nextBtn = document.getElementById('btn-next');
+            
+            if (prevBtn && nextBtn) {
+                if (currentIndex === 0) {
+                    prevBtn.classList.add('text-gray-300', 'cursor-not-allowed');
+                    prevBtn.classList.remove('text-sky-500', 'hover:text-sky-600');
+                    prevBtn.disabled = true;
+                } else {
+                    prevBtn.classList.remove('text-gray-300', 'cursor-not-allowed');
+                    prevBtn.classList.add('text-sky-500', 'hover:text-sky-600');
+                    prevBtn.disabled = false;
+                }
+                
+                if (currentIndex === dates.length - 1) {
+                    nextBtn.classList.add('text-gray-300', 'cursor-not-allowed');
+                    nextBtn.classList.remove('text-sky-500', 'hover:text-sky-600');
+                    nextBtn.disabled = true;
+                } else {
+                    nextBtn.classList.remove('text-gray-300', 'cursor-not-allowed');
+                    nextBtn.classList.add('text-sky-500', 'hover:text-sky-600');
+                    nextBtn.disabled = false;
+                }
+            }
+        }
+
+        function renderDateTabs() {
+            const container = document.getElementById('date-tabs');
+            container.innerHTML = dates.map(date => {
+                const isActive = date.id === state.activeDate;
+                const baseClass = "px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap transition-colors flex-shrink-0 border";
+                const activeClass = isActive ? "bg-sky-500 text-white border-sky-500 shadow-sm" : "bg-white text-gray-500 border-gray-200 active:bg-gray-100";
+                return `<button onclick="changeDate('${date.id}')" class="${baseClass} ${activeClass}">${date.label}</button>`;
+            }).join('');
+            
+            updateSliderButtons();
+        }
+
+        function updateNavStyles() {
+            const tabs = ['schedule', 'memo', 'actual', 'grace', 'praise'];
+            tabs.forEach(t => {
+                const el = document.getElementById(`nav-${t}`);
+                if (t === state.activeTab) {
+                    el.classList.remove('text-gray-400');
+                    el.classList.add('text-sky-500');
+                } else {
+                    el.classList.add('text-gray-400');
+                    el.classList.remove('text-sky-500');
+                }
+            });
+        }
+
+        function renderContent() {
+            const container = document.getElementById('main-content');
+            let html = '';
+            switch(state.activeTab) {
+                case 'schedule': html = getScheduleHTML(); break;
+                case 'memo': html = getMemoHTML(); break;
+                case 'actual': html = getActualHTML(); break;
+                case 'grace': html = getGraceHTML(); break;
+                case 'praise': html = getPraiseHTML(); break;
+            }
+            container.innerHTML = html;
+            
+            const listEl = document.getElementById('scroll-list');
+            if(listEl) listEl.scrollTop = listEl.scrollHeight;
+        }
+
+        function getEmptyHTML(message) {
+            return `<div class="flex flex-col items-center justify-center h-full text-gray-400 p-8 text-center space-y-3">
+                        <span class="text-4xl text-gray-300">📭</span>
+                        <p class="text-sm">${message}</p>
+                    </div>`;
+        }
+
+        function getScheduleHTML() {
+            const list = state.schedules[state.activeDate] || [];
+            if (list.length === 0) return `<div class="h-full bg-white p-4 overflow-y-auto">${getEmptyHTML('등록된 일정이 없습니다.')}</div>`;
+
+            let items = list.map(item => `
+                <div class="flex py-4 border-b border-gray-100 last:border-0 items-start">
+                    <div class="w-28 shrink-0 font-bold text-sky-500 text-[13px] tracking-tight pt-0.5 whitespace-pre-wrap">${item.time}</div>
+                    <div class="flex-1 text-gray-800 text-sm font-medium leading-snug">${item.content}</div>
+                </div>
+            `).join('');
+
+            return `
+                <div class="h-full bg-white flex flex-col p-4 m-3 rounded-xl shadow-sm border border-gray-100 overflow-y-auto">
+                    <div class="flex items-center gap-2 mb-3 pb-2 border-b border-gray-100">
+                        <div class="w-2 h-2 rounded-full bg-sky-500"></div>
+                        <h2 class="font-bold text-sky-600 text-sm">호주 여정표</h2>
+                    </div>
+                    <div>${items}</div>
+                </div>
+            `;
+        }
+
+        function getMemoHTML() {
+            const list = state.memos[state.activeDate] || [];
+            let listHTML = list.length === 0 ? getEmptyHTML('작성된 현장 메모가 없습니다.<br>아래에서 추가해주세요.') : list.map(item => `
+                <div class="bg-white p-3 rounded-xl border border-gray-100 shadow-sm relative">
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="font-bold text-sky-600 text-xs">${item.author}</span>
+                        <div class="flex gap-2">
+                            <button onclick="openEditModal('memos', ${item.id})" class="text-xs text-gray-400 hover:text-sky-500">수정</button>
+                            <button onclick="deleteMemo(${item.id})" class="text-xs text-gray-400 hover:text-red-500">삭제</button>
+                        </div>
+                    </div>
+                    <p class="text-gray-800 text-sm font-medium leading-relaxed mb-3 break-all whitespace-pre-wrap">${item.content}</p>
+                    <button onclick="transferToActual(${item.id})" class="w-full py-2 bg-sky-50 hover:bg-sky-100 text-sky-600 rounded-lg text-xs font-bold transition-colors border border-sky-100 flex justify-center items-center gap-1">
+                        이 메모를 실제 일정으로 확정하기 ➔
+                    </button>
+                </div>
+            `).join('');
+
+            return `
+                <div class="h-full flex flex-col pb-safe">
+                    <div class="flex justify-between items-center p-3 shrink-0 bg-white border-b z-10 drop-shadow-sm">
+                        <div class="flex items-center gap-1.5">
+                            <div class="w-2 h-2 rounded-full bg-sky-500"></div>
+                            <h2 class="font-bold text-sky-600 text-sm">현장 메모</h2>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="clearAll('memos')" class="text-xs bg-red-50 text-red-500 px-2 py-1 rounded font-semibold">전체 지우기</button>
+                            <button onclick="copyAll('memos')" class="text-xs bg-sky-50 text-sky-600 px-2 py-1 rounded font-semibold">전체 복사</button>
+                        </div>
+                    </div>
+                    <div id="scroll-list" class="flex-1 overflow-y-auto p-3 space-y-3 pb-4">${listHTML}</div>
+                    <div class="shrink-0 bg-white p-3 border-t border-gray-200 shadow-[0_-4px_10px_rgba(0,0,0,0.03)]">
+                        <input id="memo-author" type="text" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:border-sky-400 transition-colors" placeholder="이름">
+                        <textarea id="memo-content" rows="2" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:border-sky-400 transition-colors resize-none" placeholder="메모할 내용을 적어주세요."></textarea>
+                        <button onclick="addMemo()" class="w-full bg-sky-500 active:bg-sky-600 text-white font-bold py-2.5 rounded-lg text-sm shadow-md transition-colors">메모 추가하기</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function getActualHTML() {
+            const list = state.actuals[state.activeDate] || [];
+            let listHTML = list.length === 0 ? getEmptyHTML('확정된 실제 일정이 없습니다.<br>현장메모 탭에서 확정 버튼을 눌러주세요.') : list.map(item => `
+                <div class="bg-white p-3.5 rounded-xl border border-gray-100 shadow-sm flex items-center justify-between gap-3">
+                    <p class="text-gray-800 text-sm font-bold leading-relaxed break-all whitespace-pre-wrap flex-1">${item.content}</p>
+                    <div class="shrink-0 flex flex-col gap-2 border-l border-gray-100 pl-3">
+                        <button onclick="openEditModal('actuals', ${item.id})" class="text-xs text-gray-400 font-semibold hover:text-sky-500">수정</button>
+                        <button onclick="deleteActual(${item.id})" class="text-xs text-gray-400 font-semibold hover:text-red-500">삭제</button>
+                    </div>
+                </div>
+            `).join('');
+
+            return `
+                <div class="h-full flex flex-col">
+                    <div class="flex justify-between items-center p-3 shrink-0 bg-white border-b z-10 drop-shadow-sm">
+                        <div class="flex items-center gap-1.5">
+                            <div class="w-2 h-2 rounded-full bg-sky-500"></div>
+                            <h2 class="font-bold text-sky-600 text-sm">실제 진행 일정 (기록됨)</h2>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="clearAll('actuals')" class="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded font-semibold">전체 삭제</button>
+                            <button onclick="copyAll('actuals')" class="text-xs bg-sky-50 text-sky-600 px-2 py-1 rounded font-semibold">전체 복사</button>
+                        </div>
+                    </div>
+                    <div class="flex-1 overflow-y-auto p-3 space-y-3 pb-4">${listHTML}</div>
+                </div>
+            `;
+        }
+
+        function getGraceHTML() {
+            const list = state.graces[state.activeDate] || [];
+            let listHTML = list.length === 0 ? getEmptyHTML('작성된 은혜 나눔이 없습니다.') : list.map(item => `
+                <div class="bg-white p-3 rounded-xl border border-gray-100 shadow-sm">
+                    <div class="flex justify-between items-center mb-1.5">
+                        <span class="font-bold text-sky-600 text-xs">${item.author}</span>
+                        <div class="flex gap-2">
+                            <button onclick="openEditModal('graces', ${item.id})" class="text-xs text-gray-400 hover:text-sky-500">수정</button>
+                            <button onclick="deleteItem('graces', ${item.id})" class="text-xs text-gray-400 hover:text-red-500">삭제</button>
+                        </div>
+                    </div>
+                    <p class="text-gray-800 text-sm font-medium leading-relaxed break-all whitespace-pre-wrap">${item.content}</p>
+                </div>
+            `).join('');
+
+            return `
+                <div class="h-full flex flex-col pb-safe">
+                    <div class="flex items-center gap-1.5 p-3 shrink-0 bg-white border-b z-10 drop-shadow-sm">
+                        <div class="w-2 h-2 rounded-full bg-sky-500"></div>
+                        <h2 class="font-bold text-sky-600 text-sm">팀원 은혜 나눔</h2>
+                    </div>
+                    <div id="scroll-list" class="flex-1 overflow-y-auto p-3 space-y-3 pb-4">${listHTML}</div>
+                    <div class="shrink-0 bg-white p-3 border-t border-gray-200 shadow-[0_-4px_10px_rgba(0,0,0,0.03)]">
+                        <input id="grace-author" type="text" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:border-sky-400 transition-colors" placeholder="이름">
+                        <textarea id="grace-content" rows="2" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:border-sky-400 transition-colors resize-none" placeholder="오늘 느낀 점을 자유롭게 적어주세요."></textarea>
+                        <button onclick="addGrace()" class="w-full bg-sky-500 active:bg-sky-600 text-white font-bold py-2.5 rounded-lg text-sm shadow-md transition-colors">나눔 추가하기</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function getPraiseHTML() {
+            const list = state.praises[state.activeDate] || [];
+            let listHTML = list.length === 0 ? getEmptyHTML('칭찬 기록이 없습니다.') : list.map(item => `
+                <div class="bg-white p-3 rounded-xl border border-gray-100 shadow-sm">
+                    <div class="flex justify-between items-center mb-1.5 pb-1.5 border-b border-gray-50">
+                        <span class="font-bold text-xs"><span class="text-sky-600">${item.author}</span> ➔ <span class="text-sky-600">${item.target}</span></span>
+                        <div class="flex gap-2">
+                            <button onclick="openEditModal('praises', ${item.id})" class="text-xs text-gray-400 hover:text-sky-500">수정</button>
+                            <button onclick="deleteItem('praises', ${item.id})" class="text-xs text-gray-400 hover:text-red-500">삭제</button>
+                        </div>
+                    </div>
+                    <p class="text-gray-800 text-sm font-medium leading-relaxed break-all whitespace-pre-wrap mt-1">${item.content}</p>
+                </div>
+            `).join('');
+
+            return `
+                <div class="h-full flex flex-col pb-safe">
+                    <div class="flex items-center gap-1.5 p-3 shrink-0 bg-white border-b z-10 drop-shadow-sm">
+                        <div class="w-2 h-2 rounded-full bg-sky-500"></div>
+                        <h2 class="font-bold text-sky-600 text-sm">오늘의 칭찬 릴레이</h2>
+                    </div>
+                    <div id="scroll-list" class="flex-1 overflow-y-auto p-3 space-y-3 pb-4">${listHTML}</div>
+                    <div class="shrink-0 bg-white p-3 border-t border-gray-200 shadow-[0_-4px_10px_rgba(0,0,0,0.03)]">
+                        <div class="flex gap-2 mb-2">
+                            <input id="praise-author" type="text" class="w-1/2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-sky-400 transition-colors" placeholder="작성자">
+                            <input id="praise-target" type="text" class="w-1/2 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-sky-400 transition-colors" placeholder="칭찬 대상">
+                        </div>
+                        <textarea id="praise-content" rows="2" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm mb-2 focus:outline-none focus:border-sky-400 transition-colors resize-none" placeholder="어떤 점을 칭찬하고 싶나요?"></textarea>
+                        <button onclick="addPraise()" class="w-full bg-sky-500 active:bg-sky-600 text-white font-bold py-2.5 rounded-lg text-sm shadow-md transition-colors">칭찬 추가하기</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function addMemo() {
+            const author = document.getElementById('memo-author').value.trim();
+            const content = document.getElementById('memo-content').value.trim();
+            if(!author || !content) return alert("이름과 내용을 모두 입력해주세요.");
+            state.memos[state.activeDate].push({ id: Date.now(), author, content });
+            renderContent();
+        }
+
+        function deleteMemo(id) {
+            state.memos[state.activeDate] = state.memos[state.activeDate].filter(m => m.id !== id);
+            renderContent();
+        }
+
+        function transferToActual(id) {
+            const memo = state.memos[state.activeDate].find(m => m.id === id);
+            if(memo) {
+                state.actuals[state.activeDate].push({ id: Date.now(), content: memo.content });
+                alert("실제 일정으로 복사되었습니다!\n하단 [실제일정] 탭을 확인하세요.");
+            }
+        }
+
+        function deleteActual(id) {
+            state.actuals[state.activeDate] = state.actuals[state.activeDate].filter(a => a.id !== id);
+            renderContent();
+        }
+
+        function addGrace() {
+            const author = document.getElementById('grace-author').value.trim();
+            const content = document.getElementById('grace-content').value.trim();
+            if(!author || !content) return alert("이름과 내용을 모두 입력해주세요.");
+            state.graces[state.activeDate].push({ id: Date.now(), author, content });
+            renderContent();
+        }
+
+        function addPraise() {
+            const author = document.getElementById('praise-author').value.trim();
+            const target = document.getElementById('praise-target').value.trim();
+            const content = document.getElementById('praise-content').value.trim();
+            if(!author || !target || !content) return alert("작성자, 칭찬 대상, 내용을 모두 입력해주세요.");
+            state.praises[state.activeDate].push({ id: Date.now(), author, target, content });
+            renderContent();
+        }
+
+        function deleteItem(type, id) {
+            state[type][state.activeDate] = state[type][state.activeDate].filter(i => i.id !== id);
+            renderContent();
+        }
+
+        let editTarget = { type: '', id: null };
+
+        function openEditModal(type, id) {
+            editTarget.type = type;
+            editTarget.id = id;
+            
+            let item;
+            if (type === 'memos') {
+                item = state.memos[state.activeDate].find(m => String(m.id) === String(id));
+            } else if (type === 'actuals') {
+                item = state.actuals[state.activeDate].find(a => String(a.id) === String(id));
+            } else {
+                item = state[type][state.activeDate].find(i => String(i.id) === String(id));
+            }
+            
+            if (item) {
+                document.getElementById('modal-edit-textarea').value = item.content;
+                document.getElementById('edit-modal').classList.remove('hidden');
+            }
+        }
+
+        function closeEditModal() {
+            document.getElementById('edit-modal').classList.add('hidden');
+            editTarget = { type: '', id: null };
+        }
+
+        function saveEditModal() {
+            const newContent = document.getElementById('modal-edit-textarea').value.trim();
+            if (newContent === '') {
+                return alert("내용을 입력해주세요.");
+            }
+            
+            const { type, id } = editTarget;
+            let item;
+            if (type === 'memos') {
+                item = state.memos[state.activeDate].find(m => String(m.id) === String(id));
+            } else if (type === 'actuals') {
+                item = state.actuals[state.activeDate].find(a => String(a.id) === String(id));
+            } else {
+                item = state[type][state.activeDate].find(i => String(i.id) === String(id));
+            }
+            
+            if (item) {
+                item.content = newContent;
+                renderContent();
+            }
+            closeEditModal();
+        }
+
+        function clearAll(type) {
+            if(confirm("이 날짜의 모든 기록을 정말 지우시겠습니까?")) {
+                state[type][state.activeDate] = [];
+                renderContent();
+            }
+        }
+
+        function copyAll(type) {
+            const list = state[type][state.activeDate];
+            if(list.length === 0) return alert("복사할 내용이 없습니다.");
+            
+            const dateLabel = dates.find(d => d.id === state.activeDate).label;
+            let textToCopy = `[${dateLabel} 기록]\n\n`;
+            
+            list.forEach(item => {
+                if(type === 'praises') {
+                    textToCopy += `${item.author} -> ${item.target} : ${item.content}\n`;
+                } else if(type === 'graces') {
+                    textToCopy += `[${item.author}] ${item.content}\n`;
+                } else if(type === 'memos') {
+                    textToCopy += `[${item.author}] ${item.content}\n`;
+                } else {
+                    textToCopy += `${item.content}\n`;
+                }
+            });
+
+            const tempTextArea = document.createElement("textarea");
+            tempTextArea.value = textToCopy;
+            document.body.appendChild(tempTextArea);
+            tempTextArea.select();
+            document.execCommand("copy");
+            document.body.removeChild(tempTextArea);
+            
+            alert("전체 내용이 복사되었습니다!\n카카오톡 등에 붙여넣기 하세요.");
+        }
+
+        function setupKeyboardHandling() {
+            const nav = document.getElementById('bottom-nav');
+            const app = document.getElementById('app');
+            
+            if (window.visualViewport) {
+                const initialViewportHeight = window.innerHeight;
+                window.visualViewport.addEventListener('resize', () => {
+                    if (window.visualViewport.height < initialViewportHeight - 100) {
+                        nav.style.display = 'none'; 
+                        app.style.height = window.visualViewport.height + 'px'; 
+                    } else {
+                        nav.style.display = 'flex'; 
+                        app.style.height = '100%'; 
+                    }
+                    if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+                        setTimeout(() => {
+                            document.activeElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }, 100);
+                    }
+                });
+            }
+        }
+
+        // 즉시 실행
+        init();
+        setupKeyboardHandling();
+    </script>
+</body>
+</html>
